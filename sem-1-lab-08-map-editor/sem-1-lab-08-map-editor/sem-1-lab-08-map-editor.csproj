@@ -14,5 +14,5 @@
       <Content Include="map.txt">
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
-    </ItemGroup>
+  </ItemGroup>
 </Project>
