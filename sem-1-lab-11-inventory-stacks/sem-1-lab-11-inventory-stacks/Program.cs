@@ -18,16 +18,28 @@ class ItemStack
 
     public static ItemStack operator +(ItemStack first, ItemStack second)
     {
+        if (first is null || second is null)
+        {
+            throw new ArgumentNullException("Стопка не может быть null!");
+        }
+
         if (first.name != second.name)
         {
             throw new Exception("Нельзя объединить разные предметы!");
         }
 
-        return new ItemStack(first.name, first.count + second.count);
+        int totalCount = checked(first.count + second.count);
+
+        return new ItemStack(first.name, totalCount);
     }
 
     public static ItemStack operator -(ItemStack first, int amount)
     {
+        if (first is null)
+        {
+            throw new ArgumentNullException(nameof(first));
+        }
+
         if (amount <= 0 || amount > first.count)
         {
             throw new Exception("Нельзя вычесть такое количество!");
@@ -56,6 +68,16 @@ class ItemStack
         return !(first == second);
     }
 
+    public override bool Equals(object obj)
+    {
+        return obj is ItemStack other && this == other;
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(name, count);
+    }
+
     public override string ToString()
     {
         return $"{name} x{count}";
@@ -77,9 +99,9 @@ class ItemStack
         {
             int amount = partCount;
 
-            if (i < remainder)
+            if (i == 0)
             {
-                amount++;
+                amount += remainder;
             }
 
             result.Add(new ItemStack(name, amount));
@@ -132,17 +154,53 @@ class Program
 {
     public static List<ItemStack> inventory = new List<ItemStack>();
 
+    public static bool TryReadPositiveInt(string prompt, out int value)
+    {
+        Console.Write(prompt);
+
+        string input = Console.ReadLine() ?? "";
+
+        if (!int.TryParse(input, out value) || value <= 0)
+        {
+            Console.WriteLine("Введите положительное целое число!");
+            return false;
+        }
+
+        return true;
+    }
+
+    public static bool TryReadStackIndex(string prompt, out int index)
+    {
+        index = -1;
+
+        if (!TryReadPositiveInt(prompt, out int number))
+        {
+            return false;
+        }
+
+        if (number > inventory.Count)
+        {
+            Console.WriteLine("Неверный номер стопки!");
+            return false;
+        }
+
+        index = number - 1;
+        return true;
+    }
+
     public static void CreatStopk()
     {
         Console.Write("Введите имя предмета который хотите добавить: ");
-        string name = Console.ReadLine();
+        string name = Console.ReadLine() ?? "";
 
-        Console.Write("\nВведите его количество: ");
-        int count = Convert.ToInt32(Console.ReadLine());
-
-        if (count <= 0)
+        if (string.IsNullOrWhiteSpace(name))
         {
-            Console.WriteLine("Количество должно быть больше нуля!");
+            Console.WriteLine("Имя предмета не может быть пустым!");
+            return;
+        }
+
+        if (!TryReadPositiveInt("\nВведите его количество: ", out int count))
+        {
             return;
         }
 
@@ -154,17 +212,19 @@ class Program
     {
         ShowInventory();
 
-        Console.Write("Введите номер первой стопки: ");
-        int firstIndex = Convert.ToInt32(Console.ReadLine()) - 1;
-
-        Console.Write("Введите номер второй стопки: ");
-        int secondIndex = Convert.ToInt32(Console.ReadLine()) - 1;
-
-        if (firstIndex < 0 || secondIndex < 0 ||
-            firstIndex >= inventory.Count || secondIndex >= inventory.Count ||
-            firstIndex == secondIndex)
+        if (!TryReadStackIndex("Введите номер первой стопки: ", out int firstIndex))
         {
-            Console.WriteLine("Неверные номера стопок!");
+            return;
+        }
+
+        if (!TryReadStackIndex("Введите номер второй стопки: ", out int secondIndex))
+        {
+            return;
+        }
+
+        if (firstIndex == secondIndex)
+        {
+            Console.WriteLine("Нужно выбрать две разные стопки!");
             return;
         }
 
@@ -174,10 +234,12 @@ class Program
 
             List<ItemStack> result = ItemStack.SplitWithOverflow(merged);
 
-            inventory.RemoveAt(Math.Max(firstIndex, secondIndex));
-            inventory.RemoveAt(Math.Min(firstIndex, secondIndex));
+            int insertIndex = Math.Min(firstIndex, secondIndex);
 
-            inventory.InsertRange(Math.Min(firstIndex, secondIndex), result);
+            inventory.RemoveAt(Math.Max(firstIndex, secondIndex));
+            inventory.RemoveAt(insertIndex);
+
+            inventory.InsertRange(insertIndex, result);
 
             Console.WriteLine("Стопки объединены!");
         }
@@ -191,17 +253,15 @@ class Program
     {
         ShowInventory();
 
-        Console.Write("Введите номер стопки: ");
-        int index = Convert.ToInt32(Console.ReadLine()) - 1;
-
-        if (index < 0 || index >= inventory.Count)
+        if (!TryReadStackIndex("Введите номер стопки: ", out int index))
         {
-            Console.WriteLine("Неверный номер стопки!");
             return;
         }
 
-        Console.Write("На сколько частей разделить стопку: ");
-        int parts = Convert.ToInt32(Console.ReadLine());
+        if (!TryReadPositiveInt("На сколько частей разделить стопку: ", out int parts))
+        {
+            return;
+        }
 
         try
         {
@@ -222,16 +282,13 @@ class Program
     {
         ShowInventory();
 
-        Console.Write("Введите номер первой стопки: ");
-        int firstIndex = Convert.ToInt32(Console.ReadLine()) - 1;
-
-        Console.Write("Введите номер второй стопки: ");
-        int secondIndex = Convert.ToInt32(Console.ReadLine()) - 1;
-
-        if (firstIndex < 0 || secondIndex < 0 ||
-            firstIndex >= inventory.Count || secondIndex >= inventory.Count)
+        if (!TryReadStackIndex("Введите номер первой стопки: ", out int firstIndex))
         {
-            Console.WriteLine("Неверные номера стопок!");
+            return;
+        }
+
+        if (!TryReadStackIndex("Введите номер второй стопки: ", out int secondIndex))
+        {
             return;
         }
 
@@ -312,7 +369,15 @@ class Program
             Console.WriteLine("0 - Выход");
 
             Console.Write("Выберите действие: ");
-            int input = Convert.ToInt32(Console.ReadLine());
+
+            string inputText = Console.ReadLine() ?? "";
+            int input;
+
+            if (!int.TryParse(inputText, out input))
+            {
+                Console.WriteLine("Введите номер пункта меню!");
+                continue;
+            }
 
             switch (input)
             {
