@@ -51,7 +51,7 @@ public class Map
     public int height;
     public int width;
 
-    public Cell[,] kletki;
+    public Cell[,] cells;
     public Player Player;
     public bool hasPlayer;
 
@@ -59,17 +59,27 @@ public class Map
 
     public Map(int width, int height)
     {
+        if (width <= 0 || height <= 0)
+        {
+            throw new ArgumentException("Размеры карты должны быть больше нуля.");
+        }
+
         this.width = width;
         this.height = height;
-        kletki = new Cell[height, width];
+        cells = new Cell[height, width];
 
         for (int i = 0; i < height; i++)
         {
             for (int j = 0; j < width; j++)
             {
-                kletki[i, j].Type = '.';
+                cells[i, j].Type = '.';
             }
         }
+    }
+
+    public bool IsInside(int x, int y)
+    {
+        return x >= 0 && x < width && y >= 0 && y < height;
     }
 
     public void Display()
@@ -84,7 +94,7 @@ public class Map
                 }
                 else
                 {
-                    kletki[i, j].Show();
+                    cells[i, j].Show();
                 }
             }
 
@@ -94,18 +104,24 @@ public class Map
 
     public void SetCell(int x, int y, char type)
     {
-        if (x < 0 || x >= width || y < 0 || y >= height)
+        if (!IsInside(x, y))
         {
             Console.WriteLine("Некорректные координаты.");
             return;
         }
 
-        kletki[y, x].Type = type;
+        if (type == 'P')
+        {
+            Console.WriteLine("Для размещения игрока используйте отдельную команду.");
+            return;
+        }
+
+        cells[y, x].Type = type;
     }
 
     public void PlacePlayer(int x, int y)
     {
-        if (x < 0 || x >= width || y < 0 || y >= height)
+        if (!IsInside(x, y))
         {
             Console.WriteLine("Некорректные координаты.");
             return;
@@ -128,7 +144,7 @@ public class Map
             return;
         }
 
-        if (x < 0 || x >= width || y < 0 || y >= height)
+        if (!IsInside(x, y))
         {
             Console.WriteLine("Некорректные координаты.");
             return;
@@ -139,17 +155,21 @@ public class Map
 
     public MapSnapshot CreateSnapshot()
     {
-        Cell[,] cells = new Cell[height, width];
+        Cell[,] snapshotCells = new Cell[height, width];
 
         for (int i = 0; i < height; i++)
         {
             for (int j = 0; j < width; j++)
             {
-                cells[i, j] = kletki[i, j];
+                snapshotCells[i, j] = cells[i, j];
             }
         }
 
-        MapSnapshot snapshot = new MapSnapshot(cells, Player.Position, hasPlayer);
+        MapSnapshot snapshot = new MapSnapshot(
+            snapshotCells,
+            Player.Position,
+            hasPlayer
+        );
 
         snapshots.Add(snapshot);
 
@@ -172,7 +192,7 @@ public class Map
         {
             for (int j = 0; j < width; j++)
             {
-                kletki[i, j] = snapshot.Cells[i, j];
+                cells[i, j] = snapshot.Cells[i, j];
             }
         }
 
@@ -218,7 +238,14 @@ public class Map
             {
                 for (int j = 0; j < width; j++)
                 {
-                    writer.Write(kletki[i, j].Type);
+                    if (hasPlayer && Player.Position.X == j && Player.Position.Y == i)
+                    {
+                        writer.Write('P');
+                    }
+                    else
+                    {
+                        writer.Write(cells[i, j].Type);
+                    }
                 }
 
                 writer.WriteLine();
@@ -229,10 +256,21 @@ public class Map
     public static Map Load(string fileName)
     {
         string[] lines = File.ReadAllLines(fileName);
+
+        if (lines.Length == 0)
+        {
+            throw new FormatException("Файл карты пуст.");
+        }
+
         string[] dimensions = lines[0].Split('|');
 
-        int width = Convert.ToInt32(dimensions[0]);
-        int height = Convert.ToInt32(dimensions[1]);
+        if (dimensions.Length != 2 ||
+            !int.TryParse(dimensions[0], out int width) ||
+            !int.TryParse(dimensions[1], out int height) ||
+            width <= 0 || height <= 0)
+        {
+            throw new FormatException("Некорректные размеры карты.");
+        }
 
         if (lines.Length != height + 1)
         {
@@ -250,7 +288,23 @@ public class Map
 
             for (int j = 0; j < width; j++)
             {
-                map.kletki[i, j].Type = lines[i + 1][j];
+                char type = lines[i + 1][j];
+
+                if (type == 'P')
+                {
+                    if (map.hasPlayer)
+                    {
+                        throw new FormatException("На карте найдено несколько игроков.");
+                    }
+
+                    map.Player.Position = new Position(j, i);
+                    map.hasPlayer = true;
+                    map.cells[i, j].Type = '.';
+                }
+                else
+                {
+                    map.cells[i, j].Type = type;
+                }
             }
         }
 
@@ -260,6 +314,111 @@ public class Map
 
 public class Program
 {
+    public static bool TryReadInt(string prompt, out int value)
+    {
+        Console.Write(prompt);
+
+        string input = Console.ReadLine() ?? "";
+
+        if (!int.TryParse(input, out value))
+        {
+            Console.WriteLine("Введите целое число.");
+            return false;
+        }
+
+        return true;
+    }
+
+    public static void ChangeCell(Map map)
+    {
+        if (!TryReadInt("Координата X: ", out int x))
+        {
+            return;
+        }
+
+        if (!TryReadInt("Координата Y: ", out int y))
+        {
+            return;
+        }
+
+        Console.Write("Новый тип клетки: ");
+        string input = Console.ReadLine() ?? "";
+
+        if (input.Length != 1)
+        {
+            Console.WriteLine("Введите один символ.");
+            return;
+        }
+
+        map.SetCell(x, y, input[0]);
+    }
+
+    public static void PlacePlayer(Map map)
+    {
+        if (!TryReadInt("Координата X игрока: ", out int x))
+        {
+            return;
+        }
+
+        if (!TryReadInt("Координата Y игрока: ", out int y))
+        {
+            return;
+        }
+
+        map.PlacePlayer(x, y);
+    }
+
+    public static void MovePlayer(Map map)
+    {
+        if (!TryReadInt("Новая координата X: ", out int x))
+        {
+            return;
+        }
+
+        if (!TryReadInt("Новая координата Y: ", out int y))
+        {
+            return;
+        }
+
+        map.MovePlayer(x, y);
+    }
+
+    public static void RestoreSnapshot(Map map)
+    {
+        map.DisplaySnapshots();
+
+        if (!TryReadInt("Введите номер контрольной точки: ", out int index))
+        {
+            return;
+        }
+
+        map.RestoreSnapshot(index);
+    }
+
+    public static Map CreateMap(Map currentMap)
+    {
+        if (!TryReadInt("Ширина: ", out int width))
+        {
+            return currentMap;
+        }
+
+        if (!TryReadInt("Высота: ", out int height))
+        {
+            return currentMap;
+        }
+
+        if (width <= 0 || height <= 0)
+        {
+            Console.WriteLine("Размеры карты должны быть больше нуля.");
+            return currentMap;
+        }
+
+        Map newMap = new Map(width, height);
+        Console.WriteLine("Новая карта создана.");
+
+        return newMap;
+    }
+
     public static void Main()
     {
         Map map = Map.Load("map.txt");
@@ -279,109 +438,53 @@ public class Program
             Console.WriteLine("0 - Выход");
             Console.Write("Выберите команду: ");
 
-            string command = Console.ReadLine();
+            string command = Console.ReadLine() ?? "";
 
             switch (command)
             {
                 case "1":
-                {
                     map.Display();
                     break;
-                }
 
                 case "2":
-                {
-                    Console.Write("Координата X: ");
-                    int cellX = Convert.ToInt32(Console.ReadLine());
-
-                    Console.Write("Координата Y: ");
-                    int cellY = Convert.ToInt32(Console.ReadLine());
-
-                    Console.Write("Новый тип клетки: ");
-                    char type = Convert.ToChar(Console.ReadLine());
-
-                    map.SetCell(cellX, cellY, type);
+                    ChangeCell(map);
                     break;
-                }
 
                 case "3":
-                {
-                    Console.Write("Координата X игрока: ");
-                    int playerX = Convert.ToInt32(Console.ReadLine());
-
-                    Console.Write("Координата Y игрока: ");
-                    int playerY = Convert.ToInt32(Console.ReadLine());
-
-                    map.PlacePlayer(playerX, playerY);
+                    PlacePlayer(map);
                     break;
-                }
 
                 case "4":
-                {
-                    Console.Write("Новая координата X: ");
-                    int moveX = Convert.ToInt32(Console.ReadLine());
-
-                    Console.Write("Новая координата Y: ");
-                    int moveY = Convert.ToInt32(Console.ReadLine());
-
-                    map.MovePlayer(moveX, moveY);
+                    MovePlayer(map);
                     break;
-                }
 
                 case "5":
-                {
                     map.CreateSnapshot();
                     break;
-                }
 
                 case "6":
-                {
                     map.DisplaySnapshots();
                     break;
-                }
 
                 case "7":
-                {
-                    map.DisplaySnapshots();
-
-                    Console.Write("Введите номер контрольной точки: ");
-                    int index = Convert.ToInt32(Console.ReadLine());
-
-                    map.RestoreSnapshot(index);
+                    RestoreSnapshot(map);
                     break;
-                }
 
                 case "8":
-                {
                     map.SaveToFile("map.txt");
                     Console.WriteLine("Карта сохранена.");
                     break;
-                }
 
                 case "9":
-                {
-                    Console.Write("Ширина: ");
-                    int newWidth = Convert.ToInt32(Console.ReadLine());
-
-                    Console.Write("Высота: ");
-                    int newHeight = Convert.ToInt32(Console.ReadLine());
-
-                    map = new Map(newWidth, newHeight);
-
-                    Console.WriteLine("Новая карта создана.");
+                    map = CreateMap(map);
                     break;
-                }
 
                 case "0":
-                {
                     return;
-                }
 
                 default:
-                {
                     Console.WriteLine("Неизвестная команда.");
                     break;
-                }
             }
         }
     }
