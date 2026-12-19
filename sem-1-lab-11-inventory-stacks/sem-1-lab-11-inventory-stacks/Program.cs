@@ -5,7 +5,7 @@ using System.IO;
 
 namespace Invent;
 
-class ItemStack
+public class ItemStack
 {
     public string name;
     public int count;
